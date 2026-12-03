@@ -109,8 +109,8 @@ def consultar(ruta, parametros=None):
     try:
         with urllib.request.urlopen(url, timeout=15) as respuesta:
             return json.loads(respuesta.read().decode("utf-8"))
-    except (urllib.error.URLError, TimeoutError) as error:
-        raise RuntimeError(f"No se pudo consultar la API ({url}): {error}")
+    except (OSError, ValueError) as error:  # red, timeout, conexión cortada, respuesta no-JSON
+        raise RuntimeError(f"No se pudo consultar la API ({url}): {error}. Recarga en unos segundos.")
 
 
 def hora(ts):
