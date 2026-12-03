@@ -1,0 +1,10 @@
+# Python
+__pycache__/
+*.pyc
+.venv/
+.pytest_cache/
+
+# Simulador: buffer local y archivo de "caída de red"
+simulador/buffer_lecturas.jsonl
+simulador/buffer_lecturas.jsonl.tmp
+simulador/SIN_RED

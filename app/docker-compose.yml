@@ -2,4 +2,8 @@ services:
   app:
     build: .
     ports: ["80:8000"]
+    environment:
+      # URL de la API de sensores (salida ApiUrl del stack de CloudFormation).
+      # Jenkins la exporta antes de "docker compose up"; en local: $env:API_URL="https://..."
+      API_URL: ${API_URL:-}
     restart: unless-stopped
