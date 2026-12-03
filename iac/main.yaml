@@ -1,51 +1,304 @@
 AWSTemplateFormatVersion: "2010-09-09"
 Description: >
-  Plantilla inicial — GTN 2026-2. Reemplaza/amplía: este ejemplo crea red básica
-  y un bucket con los tags obligatorios. Organiza el proyecto en capas si crece.
+  GTN 2026-2 · Proyecto 12 · Sensores ambientales del campus (equipo pixies).
+  Ingesta serverless (API Gateway + Lambda), series en DynamoDB, alarmas en
+  CloudWatch, alertas por SNS y un simulador programado de sensores.
+  Pensado para AWS Academy Learner Lab: no crea roles IAM, usa LabRole.
+
 Parameters:
+  NombreEquipo:
+    Type: String
+    Default: pixies
+    AllowedPattern: "[a-z0-9-]+"
+    Description: Nombre corto del equipo (aparece en los nombres de recursos)
   Ambiente:
     Type: String
     Default: lab
     AllowedValues: [lab, prod]
-  NombreEquipo:
+  CorreoAlertas:
     Type: String
-    Description: nombre corto del equipo (aparece en los nombres de recursos)
+    Default: ""
+    Description: Correo que recibe las alertas (hay que confirmar la suscripción desde el correo). Vacío = sin suscripción.
+  TokenIngesta:
+    Type: String
+    NoEcho: true
+    MinLength: 12
+    Description: Clave compartida que deben enviar los sensores en la cabecera x-api-token
+  UmbralTemperatura:
+    Type: Number
+    Default: 28
+    Description: Temperatura (°C) a partir de la cual una sala está en estado crítico
+  UmbralRuido:
+    Type: Number
+    Default: 70
+    Description: Nivel de ruido (dB) a partir del cual una sala está en estado crítico
+  RetencionDias:
+    Type: Number
+    Default: 30
+    MinValue: 7
+    Description: Días que se guardan las lecturas crudas (TTL de DynamoDB). El enunciado pide mínimo 7.
+  SimuladorProgramado:
+    Type: String
+    Default: ENABLED
+    AllowedValues: [ENABLED, DISABLED]
+    Description: Si está ENABLED, una Lambda simula los sensores cada 5 minutos
+  BucketArtefactos:
+    Type: String
+    Description: Bucket S3 donde iac/desplegar.sh sube el código de las Lambdas
+  ClaveCodigoApi:
+    Type: String
+    Description: Ruta (key) del zip de la Lambda de la API dentro del bucket
+  ClaveCodigoSimulador:
+    Type: String
+    Description: Ruta (key) del zip del simulador dentro del bucket
+
+Conditions:
+  HayCorreo: !Not [!Equals [!Ref CorreoAlertas, ""]]
+
 Resources:
-  VPC:
-    Type: AWS::EC2::VPC
+  # ---------------------------------------------------------------- Datos
+  TablaSensores:
+    Type: AWS::DynamoDB::Table
     Properties:
-      CidrBlock: 10.0.0.0/16
-      EnableDnsSupport: true
-      EnableDnsHostnames: true
-      Tags:
-        - {Key: Curso, Value: GTN-2026-2}
-        - {Key: Equipo, Value: !Ref NombreEquipo}
-        - {Key: Ambiente, Value: !Ref Ambiente}
-  SubnetPublica:
-    Type: AWS::EC2::Subnet
+      TableName: !Sub "gtn-${NombreEquipo}-sensores"
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - {AttributeName: sensor_id, AttributeType: S}
+      KeySchema:
+        - {AttributeName: sensor_id, KeyType: HASH}
+
+  TablaLecturas:
+    Type: AWS::DynamoDB::Table
     Properties:
-      VpcId: !Ref VPC
-      CidrBlock: 10.0.1.0/24
-      MapPublicIpOnLaunch: true
-      AvailabilityZone: !Select [0, !GetAZs ""]
-      Tags:
-        - {Key: Curso, Value: GTN-2026-2}
-        - {Key: Equipo, Value: !Ref NombreEquipo}
-  BucketDatos:
-    Type: AWS::S3::Bucket
+      TableName: !Sub "gtn-${NombreEquipo}-lecturas"
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - {AttributeName: sensor_id, AttributeType: S}
+        - {AttributeName: ts, AttributeType: S}
+      KeySchema:
+        - {AttributeName: sensor_id, KeyType: HASH}
+        - {AttributeName: ts, KeyType: RANGE}
+      TimeToLiveSpecification:
+        AttributeName: expira
+        Enabled: true
+
+  TablaAgregados:
+    Type: AWS::DynamoDB::Table
     Properties:
-      BucketName: !Sub "gtn-2026-2-${NombreEquipo}-datos"
-      VersioningConfiguration: {Status: Enabled}
-      PublicAccessBlockConfiguration:
-        BlockPublicAcls: true
-        BlockPublicPolicy: true
-        IgnorePublicAcls: true
-        RestrictPublicBuckets: true
-      Tags:
-        - {Key: Curso, Value: GTN-2026-2}
-        - {Key: Equipo, Value: !Ref NombreEquipo}
-        - {Key: Proyecto, Value: proyecto-nn}
-        - {Key: Ambiente, Value: !Ref Ambiente}
+      TableName: !Sub "gtn-${NombreEquipo}-agregados"
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - {AttributeName: sala, AttributeType: S}
+        - {AttributeName: hora, AttributeType: S}
+      KeySchema:
+        - {AttributeName: sala, KeyType: HASH}
+        - {AttributeName: hora, KeyType: RANGE}
+      TimeToLiveSpecification:
+        AttributeName: expira
+        Enabled: true
+
+  # ---------------------------------------------------------------- Alertas
+  TemaAlertas:
+    Type: AWS::SNS::Topic
+    Properties:
+      TopicName: !Sub "gtn-${NombreEquipo}-alertas"
+      DisplayName: Sensores campus
+
+  SuscripcionCorreo:
+    Type: AWS::SNS::Subscription
+    Condition: HayCorreo
+    Properties:
+      TopicArn: !Ref TemaAlertas
+      Protocol: email
+      Endpoint: !Ref CorreoAlertas
+
+  # ---------------------------------------------------------------- Ingesta y consultas
+  LogsApi:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub "/aws/lambda/gtn-${NombreEquipo}-api"
+      RetentionInDays: 7
+
+  FuncionApi:
+    Type: AWS::Lambda::Function
+    DependsOn: LogsApi
+    Properties:
+      FunctionName: !Sub "gtn-${NombreEquipo}-api"
+      Description: Ingesta de lecturas y consultas para el dashboard
+      Runtime: python3.13
+      Handler: app.handler
+      Role: !Sub "arn:aws:iam::${AWS::AccountId}:role/LabRole"
+      MemorySize: 256
+      Timeout: 30
+      Code:
+        S3Bucket: !Ref BucketArtefactos
+        S3Key: !Ref ClaveCodigoApi
+      Environment:
+        Variables:
+          TABLA_SENSORES: !Ref TablaSensores
+          TABLA_LECTURAS: !Ref TablaLecturas
+          TABLA_AGREGADOS: !Ref TablaAgregados
+          TEMA_ALERTAS: !Ref TemaAlertas
+          TOKEN_INGESTA: !Ref TokenIngesta
+          UMBRAL_TEMPERATURA: !Ref UmbralTemperatura
+          UMBRAL_RUIDO: !Ref UmbralRuido
+          RETENCION_DIAS: !Ref RetencionDias
+          OFFSET_HORARIO: "-5"
+          AMBIENTE: !Ref Ambiente
+
+  Api:
+    Type: AWS::ApiGatewayV2::Api
+    Properties:
+      Name: !Sub "gtn-${NombreEquipo}-api"
+      Description: API de sensores ambientales (POST /sensores, POST /lecturas, GET /salas, /historico, /edificios)
+      ProtocolType: HTTP
+      Target: !GetAtt FuncionApi.Arn
+      CorsConfiguration:
+        AllowOrigins: ["*"]
+        AllowMethods: [GET, POST]
+        AllowHeaders: [content-type, x-api-token]
+
+  PermisoApi:
+    Type: AWS::Lambda::Permission
+    Properties:
+      Action: lambda:InvokeFunction
+      FunctionName: !Ref FuncionApi
+      Principal: apigateway.amazonaws.com
+      SourceArn: !Sub "arn:aws:execute-api:${AWS::Region}:${AWS::AccountId}:${Api}/*"
+
+  # ---------------------------------------------------------------- Simulador en la nube
+  LogsSimulador:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub "/aws/lambda/gtn-${NombreEquipo}-simulador"
+      RetentionInDays: 7
+
+  FuncionSimulador:
+    Type: AWS::Lambda::Function
+    DependsOn: LogsSimulador
+    Properties:
+      FunctionName: !Sub "gtn-${NombreEquipo}-simulador"
+      Description: Simula los sensores del campus y envía las lecturas a la API
+      Runtime: python3.13
+      Handler: simulador_nube.handler
+      Role: !Sub "arn:aws:iam::${AWS::AccountId}:role/LabRole"
+      MemorySize: 128
+      Timeout: 60
+      Code:
+        S3Bucket: !Ref BucketArtefactos
+        S3Key: !Ref ClaveCodigoSimulador
+      Environment:
+        Variables:
+          API_URL: !GetAtt Api.ApiEndpoint
+          TOKEN_INGESTA: !Ref TokenIngesta
+
+  ReglaSimulador:
+    Type: AWS::Events::Rule
+    Properties:
+      Name: !Sub "gtn-${NombreEquipo}-simulador-cada-5-min"
+      Description: Dispara el simulador de sensores cada 5 minutos
+      ScheduleExpression: rate(5 minutes)
+      State: !Ref SimuladorProgramado
+      Targets:
+        - Id: simulador
+          Arn: !GetAtt FuncionSimulador.Arn
+
+  PermisoReglaSimulador:
+    Type: AWS::Lambda::Permission
+    Properties:
+      Action: lambda:InvokeFunction
+      FunctionName: !Ref FuncionSimulador
+      Principal: events.amazonaws.com
+      SourceArn: !GetAtt ReglaSimulador.Arn
+
+  # ---------------------------------------------------------------- Alarmas
+  # La Lambda publica métricas propias (formato EMF) en el namespace CampusSensores.
+  AlarmaTemperatura:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub "gtn-${NombreEquipo}-temperatura-critica"
+      AlarmDescription: Alguna sala superó el umbral de temperatura
+      Namespace: CampusSensores
+      MetricName: TemperaturaMax
+      Dimensions:
+        - {Name: Campus, Value: principal}
+      Statistic: Maximum
+      Period: 300
+      EvaluationPeriods: 1
+      Threshold: !Ref UmbralTemperatura
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: ignore
+      AlarmActions: [!Ref TemaAlertas]
+      OKActions: [!Ref TemaAlertas]
+
+  AlarmaRuido:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub "gtn-${NombreEquipo}-ruido-critico"
+      AlarmDescription: Alguna sala superó el umbral de ruido
+      Namespace: CampusSensores
+      MetricName: RuidoMax
+      Dimensions:
+        - {Name: Campus, Value: principal}
+      Statistic: Maximum
+      Period: 300
+      EvaluationPeriods: 1
+      Threshold: !Ref UmbralRuido
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: ignore
+      AlarmActions: [!Ref TemaAlertas]
+      OKActions: [!Ref TemaAlertas]
+
+  AlarmaErroresIngesta:
+    Type: AWS::CloudWatch::Alarm
+    Properties:
+      AlarmName: !Sub "gtn-${NombreEquipo}-errores-ingesta"
+      AlarmDescription: La Lambda de ingesta está fallando
+      Namespace: AWS/Lambda
+      MetricName: Errors
+      Dimensions:
+        - {Name: FunctionName, Value: !Ref FuncionApi}
+      Statistic: Sum
+      Period: 300
+      EvaluationPeriods: 1
+      Threshold: 1
+      ComparisonOperator: GreaterThanOrEqualToThreshold
+      TreatMissingData: notBreaching
+      AlarmActions: [!Ref TemaAlertas]
+
+  # ---------------------------------------------------------------- Dashboard operativo
+  DashboardOperacion:
+    Type: AWS::CloudWatch::Dashboard
+    Properties:
+      DashboardName: !Sub "gtn-${NombreEquipo}-sensores"
+      DashboardBody: !Sub |
+        {
+          "widgets": [
+            {"type": "metric", "x": 0, "y": 0, "width": 12, "height": 6,
+             "properties": {"title": "Temperatura máxima del campus (°C)", "region": "${AWS::Region}", "stat": "Maximum", "period": 300,
+               "metrics": [["CampusSensores", "TemperaturaMax", "Campus", "principal"]],
+               "annotations": {"horizontal": [{"label": "Umbral", "value": ${UmbralTemperatura}}]}}},
+            {"type": "metric", "x": 12, "y": 0, "width": 12, "height": 6,
+             "properties": {"title": "Ruido máximo del campus (dB)", "region": "${AWS::Region}", "stat": "Maximum", "period": 300,
+               "metrics": [["CampusSensores", "RuidoMax", "Campus", "principal"]],
+               "annotations": {"horizontal": [{"label": "Umbral", "value": ${UmbralRuido}}]}}},
+            {"type": "metric", "x": 0, "y": 6, "width": 12, "height": 6,
+             "properties": {"title": "Lecturas críticas", "region": "${AWS::Region}", "stat": "Sum", "period": 300,
+               "metrics": [["CampusSensores", "LecturasCriticas", "Campus", "principal"]]}},
+            {"type": "metric", "x": 12, "y": 6, "width": 12, "height": 6,
+             "properties": {"title": "Lambda de ingesta", "region": "${AWS::Region}", "stat": "Sum", "period": 300,
+               "metrics": [["AWS/Lambda", "Invocations", "FunctionName", "${FuncionApi}"],
+                           ["AWS/Lambda", "Errors", "FunctionName", "${FuncionApi}"]]}}
+          ]
+        }
+
 Outputs:
-  VPCId: {Value: !Ref VPC}
-  BucketDatos: {Value: !Ref BucketDatos}
+  ApiUrl:
+    Description: URL base de la API (la usan el simulador y el dashboard)
+    Value: !GetAtt Api.ApiEndpoint
+  TemaAlertas:
+    Value: !Ref TemaAlertas
+  TablaLecturas:
+    Value: !Ref TablaLecturas
+  DashboardCloudWatch:
+    Value: !Sub "https://${AWS::Region}.console.aws.amazon.com/cloudwatch/home?region=${AWS::Region}#dashboards:name=gtn-${NombreEquipo}-sensores"

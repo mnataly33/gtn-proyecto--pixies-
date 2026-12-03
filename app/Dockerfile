@@ -4,4 +4,5 @@ COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 COPY src/ .
 EXPOSE 8000
-CMD ["python", "app.py"]
+# gunicorn en lugar del servidor de desarrollo de Flask
+CMD ["gunicorn", "--bind", "0.0.0.0:8000", "--workers", "2", "--timeout", "30", "app:app"]

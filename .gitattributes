@@ -1,0 +1,3 @@
+# Scripts que corren en Linux (Jenkins / CloudShell): siempre con saltos de línea LF
+*.sh text eol=lf
+Jenkinsfile text eol=lf

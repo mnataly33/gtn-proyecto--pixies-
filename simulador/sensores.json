@@ -1,0 +1,8 @@
+[
+  {"sensor_id": "S-A101", "edificio": "Bloque A", "sala": "A-101", "tipo": "aula", "descripcion": "Aula de clase, primer piso"},
+  {"sensor_id": "S-A203", "edificio": "Bloque A", "sala": "A-203", "tipo": "computo", "descripcion": "Sala de cómputo con mala ventilación"},
+  {"sensor_id": "S-A301", "edificio": "Bloque A", "sala": "A-301", "tipo": "aula", "descripcion": "Aula de clase, tercer piso"},
+  {"sensor_id": "S-B110", "edificio": "Bloque B", "sala": "B-110", "tipo": "biblioteca", "descripcion": "Sala de lectura de la biblioteca"},
+  {"sensor_id": "S-B205", "edificio": "Bloque B", "sala": "B-205", "tipo": "laboratorio", "descripcion": "Laboratorio de física"},
+  {"sensor_id": "S-C001", "edificio": "Bloque C", "sala": "C-001", "tipo": "cafeteria", "descripcion": "Cafetería central"}
+]
