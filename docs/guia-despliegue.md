@@ -14,6 +14,45 @@ Dashboard (Flask en Docker, EC2) ─► API Gateway (GET /salas, /historico, /ed
 Jenkins (EC2): cfn-lint ─► pruebas ─► CloudFormation ─► docker build ─► docker compose up
 ```
 
+## Paso previo A (una sola vez): crear la EC2 de Jenkins
+
+Solo hace falta si se despliega en una cuenta nueva del Learner Lab (por ejemplo, para reproducir el
+proyecto desde cero). En **EC2 → Lanzar instancia**:
+
+| Campo | Valor |
+|---|---|
+| Nombre | `gtn-jenkins` |
+| AMI | **Debian** (la más reciente que ofrezca la consola) |
+| Tipo de instancia | **t3.small** (Jenkins necesita ~2 GB de RAM) |
+| Par de claves | `vockey` (viene creado en el Learner Lab) |
+| Red → grupo de seguridad | Crear uno con reglas de entrada: **SSH 22**, **TCP personalizado 8080** (Jenkins) y **HTTP 80** (dashboard), origen *Anywhere-IPv4* |
+| Almacenamiento | **20 GiB gp3** (con 8 GB Jenkins se queda sin disco) |
+| Detalles avanzados → Perfil de instancia de IAM | **LabInstanceProfile** (da permisos de AWS a Jenkins) |
+| Detalles avanzados → Datos de usuario | pegar el contenido completo de [`iac/ec2-jenkins.sh`](../iac/ec2-jenkins.sh) |
+
+Pulsar **Lanzar instancia** y esperar **unos 8 minutos**: el script instala Docker y Jenkins y reinicia la
+instancia una vez al terminar.
+
+## Paso previo B (una sola vez): configurar Jenkins y crear el pipeline
+
+1. Abrir `http://IP-PÚBLICA:8080`. Para la contraseña inicial, conectarse por SSH (en Debian el usuario es
+   `admin`; la llave `labsuser.pem` se descarga en el Learner Lab → *AWS Details → Download PEM*):
+   ```powershell
+   ssh -i labsuser.pem admin@IP-PÚBLICA
+   ```
+   ```bash
+   sudo cat /var/lib/jenkins/secrets/initialAdminPassword
+   ```
+2. **Install suggested plugins** y crear el usuario administrador.
+3. Comprobar en *Administrar Jenkins → Nodos* que el nodo **principal** esté en línea (con espacio de disco
+   y temporal de varios GB). Si saliera "fuera de línea" por espacio, ver *Problemas frecuentes* al final.
+4. **Nueva Tarea** → nombre `gtn-pixies` → tipo **Pipeline** → en la sección *Pipeline*:
+   - Definition: **Pipeline script from SCM**
+   - SCM: **Git** · Repository URL: `https://github.com/mnataly33/gtn-proyecto--pixies-.git`
+   - Branch Specifier: `*/main` · Script Path: `Jenkinsfile`
+   - **Guardar**.
+5. Crear las dos credenciales del paso 1 (abajo) antes del primer build.
+
 ## 0. Encender el laboratorio
 
 1. Learner Lab → **Start Lab** → esperar el punto verde → **AWS**.
@@ -152,3 +191,8 @@ TOKEN_INGESTA='tu-token' CORREO_ALERTAS='tu@correo.com' bash iac/desplegar.sh
 | `sensor ... no registrado` | correr una vez con `--registrar` (o esperar a la Lambda programada) |
 | El dashboard dice "Falta configurar API_URL" | el stack no se creó; revisar la etapa de infraestructura |
 | No llegan correos | no confirmaron la suscripción (paso 2.4) o están en spam |
+| Nodo de Jenkins "fuera de línea": *espacio en disco muy bajo* | el disco quedó en 8 GB: EC2 → Volúmenes → Modificar a 20 GiB y, por SSH, `sudo growpart /dev/nvme0n1 1` y `sudo resize2fs /dev/nvme0n1p1` |
+| Nodo "fuera de línea" por *espacio temporal* (~950 MB) | `/tmp` está en RAM: `sudo systemctl mask tmp.mount` y `sudo reboot` (el script `iac/ec2-jenkins.sh` ya lo hace) |
+| Jenkins o el dashboard dejan de responder durante un build | memoria llena: el script crea 2 GB de swap; si la EC2 se creó sin él, reiniciar la instancia |
+| `http://IP` o `:8080` dan *TIMED_OUT* | falta la regla del puerto en el grupo de seguridad (80 o 8080) |
+| Las Lambdas fallan al crearse con un error de rol | se está usando una cuenta que no es del Learner Lab: el rol `LabRole` solo existe ahí |
