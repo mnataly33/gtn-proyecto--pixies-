@@ -8,3 +8,7 @@ __pycache__/
 simulador/buffer_lecturas.jsonl
 simulador/buffer_lecturas.jsonl.tmp
 simulador/SIN_RED
+
+# Memoria editable: se conserva solo en local; en el repo va la versión final en PDF
+docs/*.docx
+~$*.docx
