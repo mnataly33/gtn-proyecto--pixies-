@@ -1,7 +1,8 @@
 # IaC — CloudFormation
 - `main.yaml` crea **todo** el entorno serverless: 3 tablas DynamoDB, Lambda de la API, HTTP API,
   Lambda + regla EventBridge del simulador, tema SNS (+ suscripción de correo), 3 alarmas y un dashboard de CloudWatch.
-  La EC2 de Jenkins/dashboard se creó a mano siguiendo la guía del curso (Lab 05).
+  La EC2 de Jenkins/dashboard se crea desde la consola con el script `ec2-jenkins.sh` como "Datos de usuario"
+  (Debian, t3.small, 20 GB, puertos 22/80/8080, perfil LabInstanceProfile): ver `docs/guia-despliegue.md`, pasos previos A y B.
 - Convenciones: YAML, Parameters para todo lo variable, Outputs para lo que otras capas consuman (`ApiUrl`).
 - **Tags obligatorios** (`Curso: GTN-2026-2`, `Equipo`, `Proyecto`, `Ambiente`): se ponen a nivel de stack en
   `desplegar.sh` (`--tags`), y CloudFormation los propaga a todos los recursos que admiten etiquetas.
