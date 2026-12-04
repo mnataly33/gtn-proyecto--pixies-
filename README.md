@@ -27,7 +27,7 @@ Jenkins (EC2): cfn-lint ─► pruebas ─► CloudFormation ─► docker build
 | `simulador/` | Simulador de sensores (PC y versión Lambda), catálogo `sensores.json` |
 | `app/` | Dashboard de Bienestar (Flask + Docker) |
 | `tests/` | Pruebas automáticas (corren en Jenkins) |
-| `docs/` | Memoria del proyecto (Word/PDF), decisiones, costos, guía de despliegue, issues de los hitos y diagrama |
+| `docs/` | Memoria del proyecto (PDF), decisiones, costos, guía de despliegue y diagrama de arquitectura |
 
 ## 🔑 Decisiones (resumen — la tabla completa en docs/decisiones.md)
 | Decisión | Elegimos | Alternativa descartada | Por qué |
