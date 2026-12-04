@@ -8,6 +8,11 @@
 // La EC2 debe tener el perfil de IAM LabInstanceProfile (da permisos de AWS a Jenkins).
 pipeline {
   agent any
+  // Construye solo en cada cambio: Jenkins revisa GitHub cada ~5 min y ejecuta el pipeline
+  // cuando hay commits nuevos en main. Se usa sondeo (pollSCM) en vez de webhook porque la IP
+  // pública de la EC2 cambia en cada sesión del Learner Lab. El disparador queda registrado
+  // después de la primera ejecución manual de esta versión del Jenkinsfile.
+  triggers { pollSCM('H/5 * * * *') }
   environment {
     IMAGEN = "gtn-app"
     EQUIPO = "pixies"

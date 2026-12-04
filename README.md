@@ -5,8 +5,8 @@
 | Proyecto | [sensores ambientales del campus] |
 | Integrantes | [Miguel Andrés Motta Alzate 1060266580 - Nataly Londoño Marin 1055755050] |
 | URL demo | http://IP-DE-LA-EC2 (cambia en cada sesión del Learner Lab) |
-| Costo mensual real | USD ... (objetivo: USD 8; estimado ≈ 5,40 con la EC2 apagada fuera de sesión — ver `docs/costos.md`) |
-| Despliegue | Jenkins (`Jenkinsfile`) o a mano: `TOKEN_INGESTA=... CORREO_ALERTAS=... bash iac/desplegar.sh` |
+| Costo mensual real | USD 0,50 consumidos en todo el desarrollo (24-nov a 3-dic-2026, crédito del Learner Lab). Objetivo: USD 8/mes; estimado ≈ 5,40/mes con la EC2 apagada fuera de sesión — ver `docs/costos.md` |
+| Despliegue | Jenkins (`Jenkinsfile`, se dispara solo al detectar cambios en `main`) o a mano: `TOKEN_INGESTA=... CORREO_ALERTAS=... bash iac/desplegar.sh` |
 
 ## 🏗️ Arquitectura
 [Diagrama en docs/arquitectura.png — exporta tu diagrama y referéncialo aquí]
@@ -27,7 +27,7 @@ Jenkins (EC2): cfn-lint ─► pruebas ─► CloudFormation ─► docker build
 | `simulador/` | Simulador de sensores (PC y versión Lambda), catálogo `sensores.json` |
 | `app/` | Dashboard de Bienestar (Flask + Docker) |
 | `tests/` | Pruebas automáticas (corren en Jenkins) |
-| `docs/` | Decisiones, costos y guía de despliegue y demostración |
+| `docs/` | Memoria del proyecto (Word/PDF), decisiones, costos, guía de despliegue, issues de los hitos y diagrama |
 
 ## 🔑 Decisiones (resumen — la tabla completa en docs/decisiones.md)
 | Decisión | Elegimos | Alternativa descartada | Por qué |
