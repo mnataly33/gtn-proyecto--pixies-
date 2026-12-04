@@ -37,7 +37,8 @@ Si el plugin *Credentials Binding* no estuviera instalado, viene en "Install sug
 ## 2. Subir el código y ejecutar el pipeline
 
 1. `git add .` → `git commit` → `git push` → Pull Request de `Procesos` a `main` → Merge.
-2. Jenkins → `gtn-pixies` → **Construir ahora**. Las etapas son:
+2. Jenkins → `gtn-pixies` → **Construir ahora** (solo la primera vez con este Jenkinsfile: desde ahí Jenkins
+   revisa GitHub cada ~5 min y construye solo cuando hay cambios en `main`). Las etapas son:
    Validar IaC → Pruebas → Desplegar infraestructura → Construir imagen → Desplegar.
    La primera vez tarda más (instala awscli, boto3, moto y pytest, y crea el stack, ~3-5 min).
 3. Al final de la etapa *Desplegar infraestructura* aparece una tabla con las salidas:
